@@ -11,12 +11,13 @@ import {
   type BatchDataset,
   type PesticideLimit,
 } from './logic';
+import { loadSampleBatches } from './sampleData';
 
 const TOOL_ID = 'merge';
 
 export function MergeTool() {
   const { isConfigured } = useAuth();
-  const [batches, setBatches] = useState<BatchDataset[]>([]);
+  const [batches, setBatches] = useState<BatchDataset[]>(() => loadSampleBatches());
   const [limits, setLimits] = useState<PesticideLimit[]>(DEFAULT_PESTICIDE_LIMITS);
   const [limitsSourceName, setLimitsSourceName] = useState<string>('系統內建示範容許量');
   const [batchFilter, setBatchFilter] = useState<string>('ALL');
@@ -158,24 +159,40 @@ export function MergeTool() {
           </label>
         </div>
 
-        {batches.length > 0 && (
-          <div className="actions" style={{ justifyContent: 'space-between' }}>
-            <div className="summary-pills">
-              {batchSummaries.map((b) => (
-                <span
-                  key={b.fileName}
-                  className={`stat-pill mono ${b.errorMessage ? 'stat-pill-error' : ''}`}
-                  title={b.errorMessage ?? `共 ${b.rowCount} 筆`}
-                >
-                  {b.fileName}：{b.errorMessage ?? `${b.rowCount} 筆`}
-                </span>
-              ))}
-            </div>
-            <button type="button" className="btn-secondary" onClick={handleClearBatches}>
-              清除全部批次
-            </button>
+        <div className="actions" style={{ justifyContent: 'space-between' }}>
+          <div className="summary-pills">
+            {batchSummaries.map((b) => (
+              <span
+                key={b.fileName}
+                className={`stat-pill mono ${b.errorMessage ? 'stat-pill-error' : ''}`}
+                title={b.errorMessage ?? `共 ${b.rowCount} 筆`}
+              >
+                {b.fileName}：{b.errorMessage ?? `${b.rowCount} 筆`}
+              </span>
+            ))}
           </div>
-        )}
+          <div className="actions">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                setBatches(loadSampleBatches());
+                setBatchFilter('ALL');
+                setMatrixFilter('ALL');
+                setStatusFilter('ALL');
+                setError(null);
+                setStatusMessage('已重新載入三週示範資料。');
+              }}
+            >
+              載入示範資料
+            </button>
+            {batches.length > 0 && (
+              <button type="button" className="btn-secondary" onClick={handleClearBatches}>
+                清除全部批次
+              </button>
+            )}
+          </div>
+        </div>
 
         {error && <p className="message-error">{error}</p>}
         {statusMessage && <p className="message-info">{statusMessage}</p>}
