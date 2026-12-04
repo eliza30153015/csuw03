@@ -1,6 +1,8 @@
 import type { LabTool } from './types';
 import { IcpMsCalibrationTool } from './icp-ms-calibration/IcpMsCalibrationTool';
 import { MergeTool } from './merge/MergeTool';
+import { QcTool } from './qc/QcTool';
+import { TeqTool } from './teq/TeqTool';
 import { UnitsTool } from './units/UnitsTool';
 
 /**
@@ -27,5 +29,17 @@ export const TOOLS: LabTool[] = [
     name: '多批次結果彙整',
     description: '一次匯入多份農藥殘留批次檔，自動對應不同欄位與農藥寫法，產出彙整總表與超過容許量清單',
     component: MergeTool,
+  },
+  {
+    id: 'teq',
+    name: '戴奧辛 TEQ 計算機',
+    description: '上傳戴奧辛同源物檢測結果（Excel / CSV），依 WHO 2005 TEF 計算各樣品 LB / MB / UB 總毒性當量（TEQ）與回收率品管檢核',
+    component: TeqTool,
+  },
+  {
+    id: 'qc',
+    name: 'QC 品管管制圖',
+    description: '上傳日常品管回收率紀錄（Excel / CSV），以前 20 筆建立基準線（平均值與 ±2SD／±3SD），繪製互動式管制圖並自動檢核失控與趨勢異常',
+    component: QcTool,
   },
 ];

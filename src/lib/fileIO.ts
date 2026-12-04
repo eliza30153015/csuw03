@@ -88,6 +88,22 @@ export function exportToXlsx(rows: DataRow[], fileName: string, sheetName = '結
 }
 
 /**
+ * 將多個資料表匯出為單一 Excel (.xlsx) 多工作表檔案並觸發下載
+ */
+export function exportMultiSheetXlsx(
+  sheets: Array<{ name: string; rows: DataRow[] }>,
+  fileName: string
+): void {
+  const safeName = fileName.endsWith('.xlsx') ? fileName : `${fileName}.xlsx`;
+  const workbook = XLSX.utils.book_new();
+  for (const sheet of sheets) {
+    const worksheet = XLSX.utils.json_to_sheet(sheet.rows);
+    XLSX.utils.book_append_sheet(workbook, worksheet, sheet.name);
+  }
+  XLSX.writeFile(workbook, safeName);
+}
+
+/**
  * 將資料列匯出為 CSV (.csv) 檔案並觸發下載（含 UTF-8 BOM 以利 Excel 正確開啟中文）
  */
 export function exportToCsv(rows: DataRow[], fileName: string): void {
