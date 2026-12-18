@@ -59,59 +59,108 @@ async function callGeminiModel(
   model: string,
   systemText: string,
   contents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }>,
-  disableThinking = true
+  disableThinking = true,
+  timeoutMs = 14000
 ): Promise<{ ok: true; text: string } | { ok: false; status: number; message: string }> {
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
   const generationConfig: Record<string, unknown> = {
-    temperature: 0.4,
-    maxOutputTokens: 1200,
+    temperature: 0.35,
+    maxOutputTokens: 700,
   };
   if (disableThinking) {
     generationConfig.thinkingConfig = { thinkingBudget: 0 };
   }
 
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout(25000),
-    body: JSON.stringify({
-      systemInstruction: {
-        parts: [{ text: systemText }],
-      },
-      contents,
-      generationConfig,
-    }),
-  });
+  try {
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(timeoutMs),
+      body: JSON.stringify({
+        systemInstruction: {
+          parts: [{ text: systemText }],
+        },
+        contents,
+        generationConfig,
+      }),
+    });
 
-  const payload = (await response.json().catch(() => ({}))) as {
-    candidates?: Array<{
-      content?: { parts?: Array<{ text?: string }> };
-    }>;
-    error?: { message?: string; status?: string };
-  };
+    const payload = (await response.json().catch(() => ({}))) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+      error?: { message?: string; status?: string };
+    };
 
-  if (!response.ok) {
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        message: payload.error?.message || `Gemini API 錯誤（狀態碼 ${response.status}）`,
+      };
+    }
+
+    const replyText =
+      payload.candidates?.[0]?.content?.parts
+        ?.map((p) => p.text ?? '')
+        .join('')
+        .trim() ?? '';
+
+    if (!replyText) {
+      return { ok: false, status: 502, message: 'AI 沒有回傳文字內容，請再試一次。' };
+    }
+
+    return { ok: true, text: replyText };
+  } catch (err) {
+    const isTimeout =
+      err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
     return {
       ok: false,
-      status: response.status,
-      message: payload.error?.message || `Gemini API 錯誤（狀態碼 ${response.status}）`,
+      status: isTimeout ? 504 : 502,
+      message: isTimeout ? 'AI 伺服器回應逾時' : err instanceof Error ? err.message : '連線失敗',
     };
   }
+}
 
-  const replyText =
-    payload.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? '')
-      .join('')
-      .trim() ?? '';
+async function listFallbackFlashModels(apiKey: string, excludeModel: string): Promise<string[]> {
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(5000) }
+    );
+    if (!res.ok) return [];
+    const data = (await res.json()) as {
+      models?: Array<{
+        name?: string;
+        supportedGenerationMethods?: string[];
+      }>;
+    };
+    const candidates = (data.models ?? [])
+      .filter(
+        (m) =>
+          m.name &&
+          m.supportedGenerationMethods?.includes('generateContent') &&
+          m.name.includes('flash') &&
+          !m.name.includes('1.5') &&
+          !m.name.includes('2.0')
+      )
+      .map((m) => m.name!.replace(/^models\//, ''))
+      .filter((name) => name !== excludeModel);
 
-  if (!replyText) {
-    return { ok: false, status: 502, message: 'AI 沒有回傳文字內容，請再試一次。' };
+    // 優先把 lite 或 3.x / 2.5 排前面
+    candidates.sort((a, b) => {
+      const aLite = a.includes('lite') ? 0 : 1;
+      const bLite = b.includes('lite') ? 0 : 1;
+      if (aLite !== bLite) return aLite - bLite;
+      return b.localeCompare(a);
+    });
+    return candidates.slice(0, 2);
+  } catch {
+    return [];
   }
-
-  return { ok: true, text: replyText };
 }
 
 export default async function handler(req: ApiRequest, res: ApiResponse) {
@@ -158,13 +207,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       parts: [{ text: m.content.trim() }],
     }));
 
-    // 使用目前可用的 gemini-3.8-flash 模型（預設關閉額外思考以加快回應；若不支援該參數則自動重試）
+    // 優先使用 gemini-3.8-flash（設 12 秒逾時保護，避免卡太久）
     let result = await callGeminiModel(
       apiKey,
       'gemini-3.8-flash',
       SYSTEM_PROMPT + contextNote,
       contents,
-      true
+      true,
+      12000
     );
     if (!result.ok && result.status === 400) {
       result = await callGeminiModel(
@@ -172,26 +222,41 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         'gemini-3.8-flash',
         SYSTEM_PROMPT + contextNote,
         contents,
-        false
+        false,
+        12000
       );
     }
 
-    // 若遇暫時性尖峰忙碌（429 / 503），自動等待 1.5 秒重試一次
-    if (!result.ok && (result.status === 429 || result.status === 503)) {
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-      result = await callGeminiModel(
-        apiKey,
-        'gemini-3.8-flash',
-        SYSTEM_PROMPT + contextNote,
-        contents,
-        true
-      );
+    // 若遇暫時性尖峰忙碌、逾時或找不到模型，自動查詢其他可用 Flash 模型備援
+    if (!result.ok && (result.status === 404 || result.status === 429 || result.status === 503 || result.status === 504)) {
+      const fallbacks = await listFallbackFlashModels(apiKey, 'gemini-3.8-flash');
+      for (const fallbackModel of fallbacks) {
+        result = await callGeminiModel(
+          apiKey,
+          fallbackModel,
+          SYSTEM_PROMPT + contextNote,
+          contents,
+          true,
+          10000
+        );
+        if (!result.ok && result.status === 400) {
+          result = await callGeminiModel(
+            apiKey,
+            fallbackModel,
+            SYSTEM_PROMPT + contextNote,
+            contents,
+            false,
+            10000
+          );
+        }
+        if (result.ok) break;
+      }
     }
 
     if (!result.ok) {
-      if (result.status === 429 || result.status === 503) {
-        return sendJson(res, result.status, {
-          error: '目前 Google AI 伺服器剛好尖峰忙碌中，請等 10 秒後再按一次送出試試看！',
+      if (result.status === 429 || result.status === 503 || result.status === 504) {
+        return sendJson(res, 503, {
+          error: '目前 Google AI 伺服器回應較慢或尖峰忙碌中，請稍等 10 秒後再按一次送出試試看！',
         });
       }
       return sendJson(res, result.status >= 400 && result.status < 600 ? result.status : 502, {

@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@google/model-viewer": "^4.4.0",
     "@neondatabase/serverless": "^1.2.2",
     "@supabase/supabase-js": "^2.49.1",
     "papaparse": "^5.5.2",

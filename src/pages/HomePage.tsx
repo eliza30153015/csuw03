@@ -1,6 +1,7 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Layout } from '../components/Layout';
+import { LabMascot3D } from '../components/LabMascot3D';
 import { TOOLS } from '../tools/registry';
 
 interface ToolVisualMeta {
@@ -146,21 +147,19 @@ export function HomePage() {
           <p className="morandi-hero-desc">
             整合數據換算、檢量線擬合、多批次稽核、戴奧辛 TEQ 計算與 QC 品管管制圖，安全保存紀錄並一鍵匯出報告。
           </p>
+          <div className="morandi-hero-stats">
+            <div className="morandi-stat-box">
+              <div className="morandi-stat-num">{TOOLS.length}</div>
+              <div className="morandi-stat-label">可用分析工具</div>
+            </div>
+            <div className="morandi-stat-box">
+              <div className="morandi-stat-num">{categories.length - 1}</div>
+              <div className="morandi-stat-label">實驗室領域</div>
+            </div>
+          </div>
         </div>
-        <div className="morandi-hero-stats">
-          <div className="morandi-stat-box">
-            <div className="morandi-stat-num">{TOOLS.length}</div>
-            <div className="morandi-stat-label">可用分析工具</div>
-          </div>
-          <div className="morandi-stat-box">
-            <div className="morandi-stat-num">{categories.length - 1}</div>
-            <div className="morandi-stat-label">實驗室領域</div>
-          </div>
-          <img
-            src="./icons/lab-mascot.png"
-            alt="莫蘭迪可愛實驗室小燒瓶動畫"
-            className="morandi-hero-mascot"
-          />
+        <div className="morandi-hero-visual">
+          <LabMascot3D className="morandi-hero-mascot" />
         </div>
       </section>
 

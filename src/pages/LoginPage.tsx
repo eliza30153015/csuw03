@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
+import { LabMascot3D } from '../components/LabMascot3D';
 import { useAuth, type AuthUser } from '../contexts/AuthContext';
 
 type AuthTab = 'login' | 'register' | 'recover';
@@ -144,15 +145,25 @@ export function LoginPage() {
 
   return (
     <div className="login-page">
-      <div className="login-box">
-        <div className="login-mascot-wrap">
-          <img
-            src="./icons/lab-mascot.png"
-            alt="莫蘭迪可愛實驗室小燒瓶動畫"
-            className="login-mascot-img"
-          />
+      <div className="login-split-shell">
+        {/* 左側：莫蘭迪 3D 互動展示台 */}
+        <div className="login-stage">
+          <div className="login-stage-badge">MY LAB TOOLBOX</div>
+          <h2 className="login-stage-title">歡迎來到實驗室工具箱</h2>
+          <p className="login-stage-desc">
+            整合日常數據換算、ICP-MS 檢量線、TEQ 計算與 QC 品管管制圖，安全保存每一次分析紀錄。
+          </p>
+          <div className="login-stage-3d">
+            <LabMascot3D
+              src="./models/login-lab-3d.glb"
+              alt="Q 版莫蘭迪小顯微鏡與實驗室 3D 互動場景"
+            />
+          </div>
         </div>
-        <div className="login-brand-header">
+
+        {/* 右側：登入 / 註冊 / 管理員救援表單 */}
+        <div className="login-box">
+          <div className="login-brand-header">
           <span className="login-brand-icon" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <path d="M9 3h6" />
@@ -387,6 +398,7 @@ export function LoginPage() {
             </div>
           </form>
         )}
+        </div>
       </div>
     </div>
   );
