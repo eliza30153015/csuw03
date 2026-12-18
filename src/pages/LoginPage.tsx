@@ -157,6 +157,7 @@ export function LoginPage() {
             <LabMascot3D
               src="./models/login-lab-3d.glb"
               alt="Q 版莫蘭迪小顯微鏡與實驗室 3D 互動場景"
+              variant="login"
             />
           </div>
         </div>
