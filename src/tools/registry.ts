@@ -1,4 +1,5 @@
 import type { LabTool } from './types';
+import { AssistantTool } from './assistant/AssistantTool';
 import { IcpMsCalibrationTool } from './icp-ms-calibration/IcpMsCalibrationTool';
 import { MergeTool } from './merge/MergeTool';
 import { QcTool } from './qc/QcTool';
@@ -41,5 +42,11 @@ export const TOOLS: LabTool[] = [
     name: 'QC 品管管制圖',
     description: '上傳日常品管回收率紀錄（Excel / CSV），以前 20 筆建立基準線（平均值與 ±2SD／±3SD），繪製互動式管制圖並自動檢核失控與趨勢異常',
     component: QcTool,
+  },
+  {
+    id: 'assistant',
+    name: '實驗室小助手',
+    description: 'AI 實驗室導覽與分析小幫手，隨時解答工具操作步驟、Excel / CSV 欄位格式、TEQ／QC 計算公式與品管名詞疑問',
+    component: AssistantTool,
   },
 ];

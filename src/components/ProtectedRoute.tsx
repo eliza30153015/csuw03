@@ -2,13 +2,13 @@ import type { ReactNode } from 'react';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 
-export function ProtectedRoute({ children }: { children: ReactNode }) {
-  const { user, loading, isConfigured } = useAuth();
+interface ProtectedRouteProps {
+  children: ReactNode;
+  requireAdmin?: boolean;
+}
 
-  // 尚未設定 Supabase 連線前，暫時略過登入介面以便本機直接使用
-  if (!isConfigured) {
-    return <>{children}</>;
-  }
+export function ProtectedRoute({ children, requireAdmin = false }: ProtectedRouteProps) {
+  const { user, loading } = useAuth();
 
   if (loading) {
     return (
@@ -20,6 +20,10 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 
   if (!user) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (requireAdmin && user.role !== 'admin') {
+    return <Navigate to="/" replace />;
   }
 
   return <>{children}</>;

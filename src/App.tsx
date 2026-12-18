@@ -2,9 +2,11 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AuthProvider } from './contexts/AuthContext';
+import { AdminUsersPage } from './pages/AdminUsersPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { TOOLS } from './tools/registry';
+import { FloatingAssistant } from './tools/assistant/FloatingAssistant';
 
 export function App() {
   return (
@@ -17,6 +19,14 @@ export function App() {
             element={
               <ProtectedRoute>
                 <HomePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/users"
+            element={
+              <ProtectedRoute requireAdmin>
+                <AdminUsersPage />
               </ProtectedRoute>
             }
           />
@@ -38,6 +48,7 @@ export function App() {
           })}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        <FloatingAssistant />
       </HashRouter>
     </AuthProvider>
   );

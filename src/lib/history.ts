@@ -1,5 +1,3 @@
-import { supabase } from './supabase';
-
 export interface ToolHistoryRecord<T = Record<string, unknown>> {
   id: string;
   tool_id: string;
@@ -10,82 +8,63 @@ export interface ToolHistoryRecord<T = Record<string, unknown>> {
   created_at: string;
 }
 
+async function parseHistoryResponse<T>(res: Response): Promise<T> {
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || `雲端紀錄請求失敗（狀態碼 ${res.status}）`);
+  }
+  return data;
+}
+
 /**
- * 儲存一筆工具運算紀錄至雲端資料庫
+ * 儲存一筆工具運算紀錄至 Neon 雲端資料庫
  */
 export async function saveToolHistory<T extends Record<string, unknown>>(
   toolId: string,
   title: string,
   payload: T
 ): Promise<ToolHistoryRecord<T>> {
-  if (!supabase) {
-    throw new Error('尚未設定 Supabase 連線，無法儲存雲端紀錄。');
-  }
+  const res = await fetch('/api/history', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: JSON.stringify({ toolId, title, payload }),
+  });
 
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    throw new Error('請先登入授權帳號後再儲存紀錄。');
-  }
-
-  const { data, error } = await supabase
-    .from('tool_history')
-    .insert({
-      tool_id: toolId,
-      user_id: user.id,
-      user_email: user.email ?? null,
-      title,
-      payload,
-    })
-    .select()
-    .single();
-
-  if (error) {
-    throw new Error(`儲存雲端紀錄失敗：${error.message}`);
-  }
-
-  return data as ToolHistoryRecord<T>;
+  const data = await parseHistoryResponse<{ record: ToolHistoryRecord<T> }>(res);
+  return data.record;
 }
 
 /**
- * 讀取目前使用者在指定工具的雲端歷史紀錄
+ * 讀取目前使用者在指定工具的 Neon 雲端歷史紀錄
  */
 export async function fetchToolHistory<T = Record<string, unknown>>(
   toolId: string,
   limit = 20
 ): Promise<ToolHistoryRecord<T>[]> {
-  if (!supabase) {
+  const params = new URLSearchParams({ toolId, limit: String(limit) });
+  const res = await fetch(`/api/history?${params.toString()}`, {
+    method: 'GET',
+    credentials: 'include',
+  });
+
+  if (res.status === 401) {
     return [];
   }
 
-  const { data, error } = await supabase
-    .from('tool_history')
-    .select('*')
-    .eq('tool_id', toolId)
-    .order('created_at', { ascending: false })
-    .limit(limit);
-
-  if (error) {
-    throw new Error(`讀取雲端紀錄失敗：${error.message}`);
-  }
-
-  return (data ?? []) as ToolHistoryRecord<T>[];
+  const data = await parseHistoryResponse<{ records: ToolHistoryRecord<T>[] }>(res);
+  return data.records ?? [];
 }
 
 /**
- * 刪除指定的一筆雲端歷史紀錄
+ * 刪除指定的一筆 Neon 雲端歷史紀錄
  */
 export async function deleteToolHistory(id: string): Promise<void> {
-  if (!supabase) {
-    throw new Error('尚未設定 Supabase 連線。');
-  }
+  const params = new URLSearchParams({ id });
+  const res = await fetch(`/api/history?${params.toString()}`, {
+    method: 'DELETE',
+    credentials: 'include',
+  });
 
-  const { error } = await supabase.from('tool_history').delete().eq('id', id);
-
-  if (error) {
-    throw new Error(`刪除紀錄失敗：${error.message}`);
-  }
+  await parseHistoryResponse<{ ok: boolean }>(res);
 }

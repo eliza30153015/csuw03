@@ -1,67 +1,123 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Session, User } from '@supabase/supabase-js';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+
+export type UserRole = 'admin' | 'member';
+export type UserStatus = 'pending' | 'active' | 'disabled';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  status: UserStatus;
+  created_at: string;
+}
+
+export interface RegisterResult {
+  autoLogin: boolean;
+  message: string;
+}
 
 interface AuthContextValue {
-  user: User | null;
-  session: Session | null;
+  user: AuthUser | null;
   loading: boolean;
   isConfigured: boolean;
   signIn: (email: string, password: string) => Promise<void>;
+  register: (name: string, email: string, password: string) => Promise<RegisterResult>;
   signOut: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
+async function parseApiResponse<T>(res: Response): Promise<T> {
+  const data = (await res.json().catch(() => ({}))) as T & { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || `請求失敗（狀態碼 ${res.status}）`);
+  }
+  return data;
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState<boolean>(isSupabaseConfigured);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [loading, setLoading] = useState<boolean>(true);
 
-  useEffect(() => {
-    if (!supabase) {
+  async function refreshUser(): Promise<void> {
+    try {
+      const res = await fetch('/api/auth/me', {
+        method: 'GET',
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        setUser(null);
+        return;
+      }
+      const data = (await res.json()) as { user?: AuthUser | null };
+      setUser(data.user ?? null);
+    } catch {
+      setUser(null);
+    } finally {
       setLoading(false);
-      return;
-    }
-
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setLoading(false);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setLoading(false);
-    });
-
-    return () => subscription.unsubscribe();
-  }, []);
-
-  async function signIn(email: string, password: string): Promise<void> {
-    if (!supabase) {
-      throw new Error('尚未設定 Supabase 連線資訊，請先完成 .env 設定。');
-    }
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      throw new Error('登入失敗，請確認帳號密碼是否正確，或聯繫管理員確認授權狀態。');
     }
   }
 
+  useEffect(() => {
+    void refreshUser();
+  }, []);
+
+  async function signIn(email: string, password: string): Promise<void> {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ email, password }),
+    });
+    const data = await parseApiResponse<{ user: AuthUser }>(res);
+    setUser(data.user);
+  }
+
+  async function register(name: string, email: string, password: string): Promise<RegisterResult> {
+    const res = await fetch('/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ name, email, password }),
+    });
+    const data = await parseApiResponse<{
+      user: AuthUser;
+      autoLogin: boolean;
+      message: string;
+    }>(res);
+
+    if (data.autoLogin && data.user) {
+      setUser(data.user);
+    }
+    return {
+      autoLogin: Boolean(data.autoLogin),
+      message: data.message,
+    };
+  }
+
   async function signOut(): Promise<void> {
-    if (!supabase) return;
-    await supabase.auth.signOut();
+    try {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'include',
+      });
+    } finally {
+      setUser(null);
+    }
   }
 
   return (
     <AuthContext.Provider
       value={{
-        user: session?.user ?? null,
-        session,
+        user,
         loading,
-        isConfigured: isSupabaseConfigured,
+        isConfigured: true,
         signIn,
+        register,
         signOut,
+        refreshUser,
       }}
     >
       {children}
